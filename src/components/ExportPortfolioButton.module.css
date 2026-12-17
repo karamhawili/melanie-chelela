@@ -1,0 +1,103 @@
+/* Owner-only, so it can afford to sit over the page: above the header, the
+   film grain and the cursor label, below the lightbox and the signature
+   curtain (both 200). A solid ivory ground keeps it legible over a dark
+   hero and an ivory section alike. */
+.button {
+  position: fixed;
+  right: clamp(14px, 2.2vw, 28px);
+  bottom: clamp(14px, 2.2vw, 28px);
+  z-index: 97;
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  padding: 13px 20px 13px 17px;
+  overflow: hidden;
+  appearance: none;
+  cursor: pointer;
+  border: 1px solid var(--g);
+  background: rgba(241, 235, 223, 0.94);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--ink);
+  font-family: inherit;
+  box-shadow: 0 8px 28px rgba(64, 41, 26, 0.14);
+  transition: background 0.4s ease, color 0.4s ease, border-color 0.4s ease;
+}
+
+.button:hover,
+.button:focus-visible {
+  background: var(--g);
+  color: var(--white);
+}
+
+.button:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.button[data-state="working"] {
+  cursor: progress;
+  background: rgba(241, 235, 223, 0.94);
+  color: var(--ink);
+}
+
+.button[data-state="failed"] {
+  border-color: #a4543a;
+  color: #a4543a;
+}
+
+.button[data-state="failed"]:hover {
+  background: #a4543a;
+  color: var(--white);
+}
+
+.icon {
+  flex: 0 0 auto;
+  color: var(--g);
+  transition: color 0.4s ease;
+}
+
+.button:hover .icon,
+.button:focus-visible .icon,
+.button[data-state="failed"] .icon {
+  color: currentColor;
+}
+
+.button[data-state="working"] .icon {
+  color: var(--g);
+}
+
+.label {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A hairline along the foot of the button that fills as the export runs. */
+.progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--g);
+  transform-origin: left center;
+  transition: transform 0.3s ease;
+}
+
+@media print {
+  .button {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button,
+  .icon,
+  .progress {
+    transition: none;
+  }
+}

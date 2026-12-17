@@ -86,7 +86,16 @@ export function guestFingerprint(guest: GuestGrant, secret: string): string {
   return fingerprint(`guest:${guest._id}:${guest.token}`, secret);
 }
 
-async function fetchValidFingerprints(): Promise<Set<string>> {
+// Everything the gate knows at one moment: every fingerprint that may pass,
+// and which of them (if any) is the owner's master password.
+interface AccessSnapshot {
+  valid: Set<string>;
+  master: string | null;
+}
+
+const NO_ACCESS: AccessSnapshot = { valid: new Set<string>(), master: null };
+
+async function fetchAccessSnapshot(): Promise<AccessSnapshot> {
   const secret = requireGateSecret();
   const { master, guests } = await query<{ master: unknown; guests: GuestGrant[] }>(
     `{
@@ -96,13 +105,15 @@ async function fetchValidFingerprints(): Promise<Set<string>> {
   );
 
   const valid = new Set<string>();
+  let masterFingerprint: string | null = null;
   if (typeof master === "string" && master.length > 0) {
-    valid.add(passwordFingerprint(master, secret));
+    masterFingerprint = passwordFingerprint(master, secret);
+    valid.add(masterFingerprint);
   }
   for (const guest of guests) {
     valid.add(guestFingerprint(guest, secret));
   }
-  return valid;
+  return { valid, master: masterFingerprint };
 }
 
 // --- Per-instance cache, for the proxy -------------------------------------
@@ -119,23 +130,23 @@ async function fetchValidFingerprints(): Promise<Set<string>> {
 const CACHE_TTL_MS = 10_000;
 const MIN_REFRESH_INTERVAL_MS = 2_000;
 
-let cached: { valid: Set<string>; fetchedAt: number } | null = null;
-let inflight: Promise<Set<string>> | null = null;
+let cached: { snapshot: AccessSnapshot; fetchedAt: number } | null = null;
+let inflight: Promise<AccessSnapshot> | null = null;
 
-function refreshValidFingerprints(): Promise<Set<string>> {
+function refreshAccessSnapshot(): Promise<AccessSnapshot> {
   if (!inflight) {
-    inflight = fetchValidFingerprints()
+    inflight = fetchAccessSnapshot()
       .catch((error) => {
         console.error(error);
         // Fail closed when there's nothing to fall back on; otherwise keep
         // serving the last known set rather than locking everyone out over
         // a transient Sanity error.
-        return cached?.valid ?? new Set<string>();
+        return cached?.snapshot ?? NO_ACCESS;
       })
-      .then((valid) => {
-        cached = { valid, fetchedAt: Date.now() };
+      .then((snapshot) => {
+        cached = { snapshot, fetchedAt: Date.now() };
         inflight = null;
-        return valid;
+        return snapshot;
       });
   }
   return inflight;
@@ -145,15 +156,32 @@ export async function isCurrentFingerprint(candidate: string): Promise<boolean> 
   const age = cached ? Date.now() - cached.fetchedAt : Infinity;
 
   if (cached && age < CACHE_TTL_MS) {
-    if (cached.valid.has(candidate)) return true;
+    if (cached.snapshot.valid.has(candidate)) return true;
     // Miss: either a withdrawn cookie or a stale cache. Re-check, but not
     // more often than every couple of seconds so a flood of dead cookies
     // can't turn into a flood of Sanity requests.
     if (age < MIN_REFRESH_INTERVAL_MS) return false;
   }
 
-  const valid = await refreshValidFingerprints();
-  return valid.has(candidate);
+  const snapshot = await refreshAccessSnapshot();
+  return snapshot.valid.has(candidate);
+}
+
+// True only for a cookie issued by the master password — the site owner —
+// never for a guest invite. This is what "admin" means on the site: there is
+// no separate login, the owner is whoever holds the password.
+export async function isMasterFingerprint(candidate: string): Promise<boolean> {
+  const age = cached ? Date.now() - cached.fetchedAt : Infinity;
+
+  if (cached && age < CACHE_TTL_MS) {
+    if (cached.snapshot.master === candidate) return true;
+    // A fingerprint the cache knows as a guest's is settled: no re-check.
+    if (cached.snapshot.valid.has(candidate)) return false;
+    if (age < MIN_REFRESH_INTERVAL_MS) return false;
+  }
+
+  const snapshot = await refreshAccessSnapshot();
+  return snapshot.master === candidate;
 }
 
 // --- Visit stamps ----------------------------------------------------------

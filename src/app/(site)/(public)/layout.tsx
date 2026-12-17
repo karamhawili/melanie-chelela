@@ -1,4 +1,5 @@
 import { Mrs_Saint_Delafield } from "next/font/google";
+import ExportPortfolioButton from "@/components/ExportPortfolioButton";
 import LoadingSignature from "@/components/LoadingSignature";
 import { sanityFetch } from "@/sanity/lib/live";
 import { SITE_SETTINGS_QUERY } from "@/sanity/lib/queries";
@@ -25,6 +26,8 @@ export default async function PublicLayout({ children }: Readonly<{ children: Re
     <div className={`${signature.variable} ${styles.shell}`}>
       <LoadingSignature name={settings.wordmark || "Melanie Chlela"} caption="Interior Designer" />
       {children}
+      {/* Draws itself only for the site owner; see the component. */}
+      <ExportPortfolioButton />
     </div>
   );
 }
