@@ -12,6 +12,7 @@
     "prebuild": "node scripts/copy-pdfjs-assets.mjs"
   },
   "dependencies": {
+    "@react-pdf/renderer": "^4.9.2",
     "@sanity/icons": "^3.8.0",
     "@sanity/image-url": "^2.1.1",
     "@sanity/ui": "^3.5.5",
